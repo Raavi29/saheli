@@ -2,6 +2,13 @@
 ## Hope Town, Selaqui, Dehradun · CII Young Indians Yuva Innovation Challenge 2026 prototype
 ### Built by Parneet Kaur · BTech CSE (Cyber Security) · DBS Global University
 
+Saheli connects homebound women in Hope Town, Selaqui with local businesses and factories that need work done, through a bilingual (Hindi and English), voice-enabled web app. CII Young Indians Yuva Innovation Challenge 2026, National Grand Finale. I led the team.
+
+| Hindi login with one-tap demo roles | Admin dashboard | Analytics |
+|---|---|---|
+| ![Login](docs/screenshots/login-hindi.png) | ![Admin](docs/screenshots/admin-dashboard.png) | ![Analytics](docs/screenshots/analytics.png) |
+
+
 ---
 
 ## ⚡ Quick Start (3 commands)
