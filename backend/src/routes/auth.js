@@ -1,58 +1,61 @@
-// src/routes/auth.js
-const express  = require('express');
-const bcrypt   = require('bcryptjs');
-const jwt      = require('jsonwebtoken');
-const { getDb } = require('../db/schema');
-const { auth } = require('../middleware/auth');
-const router   = express.Router();
+const crypto = require('crypto');
+const express = require('express');
+const bcrypt = require('bcryptjs');
+const { BadInput, text, oneOf } = require('../input');
+const { getSetting } = require('../db/schema');
+const { CATEGORIES } = require('./shop');
+const DEMO = require('../db/demo');
 
-// POST /api/auth/login
-router.post('/login', (req, res) => {
-  const { email, password } = req.body;
-  if (!email || !password) return res.status(400).json({ error: 'Email and password required' });
+module.exports = function authRoutes(db, auth) {
+  const router = express.Router();
+  const byEmail = db.prepare('SELECT id, password FROM users WHERE email = ?');
+  const decoy = bcrypt.hashSync('nobody has this password', 10);
+  const session = (id) => {
+    const user = auth.findUser(id);
+    return { token: auth.sign(user), user };
+  };
 
-  const db   = getDb();
-  const user = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
-  if (!user) return res.status(401).json({ error: 'Invalid credentials' });
+  router.get('/demo', (req, res) => res.json({ accounts: getSetting(db, 'sample_data') ? DEMO : [] }));
 
-  const match = bcrypt.compareSync(password, user.password);
-  if (!match) return res.status(401).json({ error: 'Invalid credentials' });
+  router.post('/login', (req, res) => {
+    const { email, password } = req.body ?? {};
+    const user = byEmail.get(String(email ?? '').trim());
+    // Always check a hash, so the answer takes as long for an unknown email.
+    const ok = bcrypt.compareSync(String(password ?? ''), user?.password ?? decoy);
+    if (!user || !ok) return res.status(401).json({ error: 'Wrong email or password.' });
+    res.json(session(user.id));
+  });
 
-  const token = jwt.sign(
-    { id: user.id, uuid: user.uuid, email: user.email, name: user.name, name_hi: user.name_hi, role: user.role, area: user.area },
-    process.env.JWT_SECRET,
-    { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
-  );
+  router.post('/register', (req, res) => {
+    const b = req.body ?? {};
+    const role = oneOf(b.role, 'Account type', ['user', 'saheli', 'business', 'factory']);
+    const name = text(b.name, 'Name', { required: true });
+    const email = text(b.email, 'Email', { required: true });
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new BadInput('This does not look like an email address.');
+    const password = typeof b.password === 'string' ? b.password : '';
+    if (password.length < 8 || password.length > 72) throw new BadInput('Use a password with 8 to 72 characters.');
+    const area = text(b.area, 'Area', { required: true });
+    const phone = text(b.phone, 'Phone', { max: 20 });
+    const company = role === 'factory' ? text(b.company, 'Company name', { required: true }) : '';
+    const shop = role === 'business' && {
+      name: text(b.shop_name, 'Shop name', { required: true }),
+      category: oneOf(b.category, 'Category', CATEGORIES),
+    };
+    if (byEmail.get(email)) throw new BadInput('There is already an account with this email.', 409);
 
-  // If saheli, get saheli details
-  let saheliProfile = null;
-  if (user.role === 'saheli') {
-    saheliProfile = db.prepare('SELECT * FROM sahelis WHERE user_id = ?').get(user.id);
-  }
+    const id = db.transaction(() => {
+      const { lastInsertRowid } = db.prepare('INSERT INTO users (name, email, password, role, area, phone, company) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .run(name, email, bcrypt.hashSync(password, 10), role, area, phone, company);
+      if (role === 'saheli') {
+        db.prepare('INSERT INTO sahelis (user_id, ref_code) VALUES (?, ?)').run(lastInsertRowid, crypto.randomBytes(4).toString('hex'));
+      }
+      if (shop) db.prepare('INSERT INTO businesses (user_id, name, category, address) VALUES (?, ?, ?, ?)').run(lastInsertRowid, shop.name, shop.category, area);
+      return lastInsertRowid;
+    })();
+    res.status(201).json(session(id));
+  });
 
-  res.json({ token, user: { id: user.id, uuid: user.uuid, name: user.name, name_hi: user.name_hi, email: user.email, role: user.role, area: user.area, phone: user.phone }, saheliProfile });
-});
+  router.get('/me', auth.signedIn, (req, res) => res.json({ user: req.user }));
 
-// GET /api/auth/me
-router.get('/me', auth, (req, res) => {
-  const db   = getDb();
-  const user = db.prepare('SELECT id, uuid, name, name_hi, email, role, area, phone, created_at FROM users WHERE id = ?').get(req.user.id);
-  if (!user) return res.status(404).json({ error: 'User not found' });
-
-  let saheliProfile = null;
-  if (user.role === 'saheli') {
-    saheliProfile = db.prepare('SELECT * FROM sahelis WHERE user_id = ?').get(user.id);
-  }
-
-  res.json({ user, saheliProfile });
-});
-
-// GET /api/auth/users  (admin only via direct call in admin routes, but exposed for demo)
-router.get('/users', auth, (req, res) => {
-  if (req.user.role !== 'admin') return res.status(403).json({ error: 'Admin only' });
-  const db    = getDb();
-  const users = db.prepare('SELECT id, uuid, name, name_hi, email, role, area, phone, created_at FROM users ORDER BY role, name').all();
-  res.json({ users });
-});
-
-module.exports = router;
+  return router;
+};

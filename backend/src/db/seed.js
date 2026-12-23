@@ -1,189 +1,191 @@
-// src/db/seed.js
-require('dotenv').config();
+// Fills the database with made-up demo data. Usage: npm run seed
+const fs = require('fs');
+const path = require('path');
 const bcrypt = require('bcryptjs');
-const { v4: uuidv4 } = require('uuid');
-const { initDb, getDb } = require('./schema');
+const { openDb, getSetting, setSetting } = require('./schema');
+const { RULES } = require('../rules');
+const DEMO = require('./demo');
 
-async function seed() {
-  initDb();
-  const db = getDb();
-
-  console.log('🌱 Seeding Saheli database...');
-
-  // Clear existing data
-  db.exec(`
-    DELETE FROM activity_log; DELETE FROM deliveries; DELETE FROM order_items;
-    DELETE FROM orders; DELETE FROM task_orders; DELETE FROM products;
-    DELETE FROM businesses; DELETE FROM sahelis; DELETE FROM users;
-    DELETE FROM survey_responses;
-  `);
-
-  // ── Users ────────────────────────────────────────────────────
-  const users = [
-    { uuid: uuidv4(), name: 'Parneet Kaur',   name_hi: 'परनीत कौर',     email: 'admin@saheli.in',   password: 'admin123',   role: 'admin',    area: 'Head Office, Dehradun',          phone: '9876500001' },
-    { uuid: uuidv4(), name: 'Rajesh Sharma',  name_hi: 'राजेश शर्मा',   email: 'sharma@saheli.in',  password: 'biz123',     role: 'business', area: 'Hope Town Chowk, Selaqui',       phone: '9876500002' },
-    { uuid: uuidv4(), name: 'Parvati T.',     name_hi: 'पार्वती थपलियाल',email: 'parvati@saheli.in', password: 'biz123',     role: 'business', area: 'Main Rd, Hope Town',             phone: '9876500003' },
-    { uuid: uuidv4(), name: 'Vikram Mehta',   name_hi: 'विक्रम मेहता',   email: 'flair@saheli.in',   password: 'factory123', role: 'factory',  area: 'Selaqui Industrial Area',        phone: '9876500004' },
-    { uuid: uuidv4(), name: 'Sunita Devi',    name_hi: 'सुनीता देवी',   email: 'sunita@saheli.in',  password: 'saheli123',  role: 'saheli',   area: 'Block A, Hope Town',             phone: '9876500005' },
-    { uuid: uuidv4(), name: 'Kavita Rawat',   name_hi: 'कविता रावत',    email: 'kavita@saheli.in',  password: 'saheli123',  role: 'saheli',   area: 'Near Gate 1, Selaqui',           phone: '9876500006' },
-    { uuid: uuidv4(), name: 'Meena Bisht',    name_hi: 'मीना बिष्ट',    email: 'meena@saheli.in',   password: 'saheli123',  role: 'saheli',   area: 'Sector 2, Hope Town',            phone: '9876500007' },
-    { uuid: uuidv4(), name: 'Priya Sharma',   name_hi: 'प्रिया शर्मा',   email: 'priya@saheli.in',   password: 'saheli123',  role: 'saheli',   area: 'Lane 7, Hope Town',              phone: '9876500008' },
-    { uuid: uuidv4(), name: 'Rekha Negi',     name_hi: 'रेखा नेगी',     email: 'rekha@saheli.in',   password: 'saheli123',  role: 'saheli',   area: 'Selaqui Chowk',                  phone: '9876500009' },
-    { uuid: uuidv4(), name: 'Anita Joshi',    name_hi: 'अनिता जोशी',    email: 'anita@saheli.in',   password: 'saheli123',  role: 'saheli',   area: 'Block C, Hope Town',             phone: '9876500010' },
-    { uuid: uuidv4(), name: 'Amit Verma',     name_hi: 'अमित वर्मा',     email: 'amit@saheli.in',    password: 'user123',    role: 'user',     area: 'Sector 2, Hope Town',            phone: '9876500011' },
-    { uuid: uuidv4(), name: 'Neha Singh',     name_hi: 'नेहा सिंह',      email: 'neha@saheli.in',    password: 'user123',    role: 'user',     area: 'Block B, Hope Town',             phone: '9876500012' },
-  ];
-
-  const insertUser = db.prepare(`
-    INSERT INTO users (uuid, name, name_hi, email, password, role, area, phone)
-    VALUES (@uuid, @name, @name_hi, @email, @password, @role, @area, @phone)
-  `);
-
-  const userIds = {};
-  for (const u of users) {
-    u.password = bcrypt.hashSync(u.password, 10);
-    const result = insertUser.run(u);
-    userIds[u.email] = result.lastInsertRowid;
-  }
-  console.log(`  ✓ ${users.length} users created`);
-
-  // ── Sahelis ──────────────────────────────────────────────────
-  const saheliData = [
-    { email: 'sunita@saheli.in', score: 84, badge: 'Gold',   earnings: 4200, tasks_done: 12, orders_gen: 28, deliveries: 9,  lat: 30.3165, lng: 77.9000 },
-    { email: 'kavita@saheli.in', score: 71, badge: 'Silver', earnings: 3100, tasks_done: 9,  orders_gen: 19, deliveries: 6,  lat: 30.3180, lng: 77.9020 },
-    { email: 'meena@saheli.in',  score: 62, badge: 'Silver', earnings: 2400, tasks_done: 7,  orders_gen: 14, deliveries: 4,  lat: 30.3150, lng: 77.9010 },
-    { email: 'priya@saheli.in',  score: 45, badge: 'Bronze', earnings: 1200, tasks_done: 4,  orders_gen: 8,  deliveries: 2,  lat: 30.3170, lng: 77.8990 },
-    { email: 'rekha@saheli.in',  score: 88, badge: 'Gold',   earnings: 5600, tasks_done: 15, orders_gen: 33, deliveries: 12, lat: 30.3155, lng: 77.9035 },
-    { email: 'anita@saheli.in',  score: 55, badge: 'Bronze', earnings: 1800, tasks_done: 5,  orders_gen: 11, deliveries: 3,  lat: 30.3190, lng: 77.8980 },
-  ];
-
-  const insertSaheli = db.prepare(`
-    INSERT INTO sahelis (user_id, score, badge, earnings, tasks_done, orders_gen, deliveries, lat, lng)
-    VALUES (@user_id, @score, @badge, @earnings, @tasks_done, @orders_gen, @deliveries, @lat, @lng)
-  `);
-
-  for (const s of saheliData) {
-    insertSaheli.run({ ...s, user_id: userIds[s.email] });
-  }
-  console.log(`  ✓ ${saheliData.length} sahelis created`);
-
-  // ── Businesses ────────────────────────────────────────────────
-  const bizData = [
-    { email: 'sharma@saheli.in',  name: 'Sharma Ji Ki Bakery',  name_hi: 'शर्मा जी की बेकरी',  category: 'Bakery',       address: 'Hope Town Chowk, Selaqui', lat: 30.3172, lng: 77.9005, subscribed: 1 },
-    { email: 'parvati@saheli.in', name: 'Parvati Organics',     name_hi: 'पार्वती ऑर्गेनिक्स',  category: 'Organic',      address: 'Main Rd, Hope Town',       lat: 30.3158, lng: 77.9025, subscribed: 1 },
-    { email: 'sharma@saheli.in',  name: 'Ridhi Boutique',       name_hi: 'रिधि बुटीक',          category: 'Clothing',     address: 'Near School, Hope Town',   lat: 30.3180, lng: 77.9018, subscribed: 0 },
-    { email: 'parvati@saheli.in', name: 'Himalayan Home Foods', name_hi: 'हिमालयन होम फूड्स',   category: 'Home Kitchen', address: 'Block B, Hope Town',       lat: 30.3162, lng: 77.8995, subscribed: 1 },
-  ];
-
-  const insertBiz = db.prepare(`
-    INSERT INTO businesses (user_id, name, name_hi, category, address, lat, lng, subscribed)
-    VALUES (@user_id, @name, @name_hi, @category, @address, @lat, @lng, @subscribed)
-  `);
-
-  const bizIds = {};
-  for (const b of bizData) {
-    const result = insertBiz.run({ ...b, user_id: userIds[b.email] });
-    bizIds[b.name] = result.lastInsertRowid;
-  }
-  console.log(`  ✓ ${bizData.length} businesses created`);
-
-  // ── Products ──────────────────────────────────────────────────
-  const productData = [
-    { biz: 'Sharma Ji Ki Bakery',  name: 'Butter Croissant',  name_hi: 'बटर क्रोइसां',   price: 120, category: 'Bakery',       emoji: '🥐', description: 'Fresh-baked every morning' },
-    { biz: 'Sharma Ji Ki Bakery',  name: 'Whole Wheat Loaf',  name_hi: 'गेहूं की रोटी',   price: 180, category: 'Bakery',       emoji: '🍞', description: 'Artisan whole wheat bread' },
-    { biz: 'Sharma Ji Ki Bakery',  name: 'Cake Slice',        name_hi: 'केक स्लाइस',      price: 120, category: 'Bakery',       emoji: '🎂', description: 'Homemade pastry cake' },
-    { biz: 'Parvati Organics',     name: 'Mustard Honey Jar', name_hi: 'सरसों-शहद जार',   price: 280, category: 'Organic',      emoji: '🍯', description: 'Local mountain honey' },
-    { biz: 'Parvati Organics',     name: 'Turmeric 500g',     name_hi: 'हल्दी पाउडर',     price: 160, category: 'Organic',      emoji: '🌿', description: 'Pure Dehradun haldi' },
-    { biz: 'Parvati Organics',     name: 'Rose Face Pack',    name_hi: 'गुलाब फेस पैक',   price: 220, category: 'Organic',      emoji: '🌹', description: 'Natural Himalayan rose' },
-    { biz: 'Ridhi Boutique',       name: 'Cotton Kurti (L)',  name_hi: 'कॉटन कुर्ती',      price: 650, category: 'Clothing',     emoji: '👗', description: 'Hand-block printed cotton' },
-    { biz: 'Ridhi Boutique',       name: 'Silk Dupatta',      name_hi: 'सिल्क दुपट्टा',   price: 450, category: 'Clothing',     emoji: '🧣', description: 'Handloom silk dupatta' },
-    { biz: 'Himalayan Home Foods', name: 'Rajma Masala Pack', name_hi: 'राजमा मसाला',      price: 140, category: 'Home Kitchen', emoji: '🫘', description: 'Kumaoni rajma ready-to-cook' },
-    { biz: 'Himalayan Home Foods', name: 'Pahadi Chips',      name_hi: 'पहाड़ी चिप्स',     price: 80,  category: 'Home Kitchen', emoji: '🥔', description: 'Made from Pahadi potatoes' },
-  ];
-
-  const insertProduct = db.prepare(`
-    INSERT INTO products (business_id, name, name_hi, description, price, category, emoji)
-    VALUES (@business_id, @name, @name_hi, @description, @price, @category, @emoji)
-  `);
-
-  for (const p of productData) {
-    insertProduct.run({ ...p, business_id: bizIds[p.biz] });
-  }
-  console.log(`  ✓ ${productData.length} products created`);
-
-  // ── Task Orders ───────────────────────────────────────────────
-  const getSaheliByEmail = db.prepare('SELECT s.id FROM sahelis s JOIN users u ON u.id = s.user_id WHERE u.email = ?');
-
-  const taskData = [
-    { company: 'Flair Pens',           task_name: 'Pen cap assembly',   task_hi: 'पेन कैप असेंबली',  quantity: 500, pay_per_pc: 3.5, deadline: '28 Mar', saheli_email: 'sunita@saheli.in', status: 'In Progress' },
-    { company: 'Bodycare International',task_name: 'Lotion labelling',  task_hi: 'लोशन लेबलिंग',     quantity: 300, pay_per_pc: 4.0, deadline: '27 Mar', saheli_email: 'rekha@saheli.in',  status: 'Completed' },
-    { company: 'Fabco Bag',            task_name: 'Stitching check',    task_hi: 'सिलाई जांच',        quantity: 150, pay_per_pc: 6.0, deadline: '29 Mar', saheli_email: 'kavita@saheli.in', status: 'Pending' },
-    { company: 'Numero Uno',           task_name: 'Tag pinning',        task_hi: 'टैग लगाना',          quantity: 400, pay_per_pc: 2.5, deadline: '30 Mar', saheli_email: 'priya@saheli.in',  status: 'In Progress' },
-    { company: 'Apache Footwear',      task_name: 'Sole inspection',    task_hi: 'सोल जांच',           quantity: 200, pay_per_pc: 5.0, deadline: '28 Mar', saheli_email: 'anita@saheli.in',  status: 'Pending' },
-  ];
-
-  const insertTask = db.prepare(`
-    INSERT INTO task_orders (company, task_name, task_hi, quantity, pay_per_pc, deadline, saheli_id, status)
-    VALUES (@company, @task_name, @task_hi, @quantity, @pay_per_pc, @deadline, @saheli_id, @status)
-  `);
-
-  for (const t of taskData) {
-    const saheli = getSaheliByEmail.get(t.saheli_email);
-    if (saheli) insertTask.run({ ...t, saheli_id: saheli.id });
-  }
-  console.log(`  ✓ ${taskData.length} task orders created`);
-
-  // ── Activity Log ──────────────────────────────────────────────
-  const activityData = [
-    { type: 'delivery', message: 'Sunita delivered order #1042 at Selaqui Chowk',           message_hi: 'सुनीता ने ऑर्डर #1042 सेलाकुई चौक पर डिलीवर किया' },
-    { type: 'task',     message: 'Rekha submitted proof for Bodycare labelling (300 pcs)',   message_hi: 'रेखा ने बॉडीकेयर लेबलिंग का प्रूफ भेजा' },
-    { type: 'commerce', message: "Priya's referral — ₹340 order at Sharma Ji Bakery",       message_hi: 'प्रिया के रेफरल से ₹340 का ऑर्डर' },
-    { type: 'score',    message: "Kavita's Saheli Score rose to 71 — Silver badge 🥈",        message_hi: 'कविता का स्कोर 71 हुआ — Silver बैज 🥈' },
-    { type: 'task',     message: 'New task: Flair Pens — 500 pen caps @ ₹3.5/pc',           message_hi: 'नया काम: फ्लेयर पेन्स — 500 पेन कैप' },
-    { type: 'delivery', message: 'Meena completed a delivery — earned ₹25',                  message_hi: 'मीना ने डिलीवरी की — ₹25 मिली' },
-    { type: 'commerce', message: 'Parvati Organics got 3 orders via Rekha WhatsApp Status',  message_hi: 'पार्वती ऑर्गेनिक्स को रेखा के WhatsApp से 3 ऑर्डर मिले' },
-  ];
-
-  const insertActivity = db.prepare(`INSERT INTO activity_log (type, message, message_hi) VALUES (@type, @message, @message_hi)`);
-  for (const a of activityData) insertActivity.run(a);
-  console.log(`  ✓ ${activityData.length} activity logs created`);
-
-  // ── Survey Responses ──────────────────────────────────────────
-  const blocks = ['Block A','Block B','Block C','Sector 1','Sector 2','Selaqui Chowk'];
-  const insertSurvey = db.prepare(`
-    INSERT INTO survey_responses (block, need_grocery, need_food, need_tailor, need_organic, monthly_spend, pay_premium, workshop_interest)
-    VALUES (@block, @need_grocery, @need_food, @need_tailor, @need_organic, @monthly_spend, @pay_premium, @workshop_interest)
-  `);
-
-  const workshops = ['Packaging Work','Stitching/Tailoring','Cooking/Tiffin','Digital Payments','WhatsApp Business'];
-  let surveyCount = 0;
-  for (const block of blocks) {
-    for (let i = 0; i < 48; i++) {
-      insertSurvey.run({
-        block,
-        need_grocery: Math.random() > 0.12 ? 1 : 0,
-        need_food:    Math.random() > 0.24 ? 1 : 0,
-        need_tailor:  Math.random() > 0.38 ? 1 : 0,
-        need_organic: Math.random() > 0.29 ? 1 : 0,
-        monthly_spend: Math.floor(2000 + Math.random() * 5000),
-        pay_premium:  Math.random() > 0.36 ? 1 : 0,
-        workshop_interest: workshops[Math.floor(Math.random() * workshops.length)],
-      });
-      surveyCount++;
-    }
-  }
-  console.log(`  ✓ ${surveyCount} survey responses created`);
-
-  console.log('\n🎉 Database seeded successfully!');
-  console.log('\n📋 Demo Login Credentials:');
-  console.log('  admin@saheli.in    / admin123   (Administrator)');
-  console.log('  sharma@saheli.in   / biz123     (Business Owner)');
-  console.log('  flair@saheli.in    / factory123 (Factory)');
-  console.log('  sunita@saheli.in   / saheli123  (Saheli Worker)');
-  console.log('  amit@saheli.in     / user123    (Customer)');
-
-  db.close();
-  process.exit(0);
+// A small number generator with a fixed start, so every seed gives the same demo.
+function dice(seed) {
+  let n = seed;
+  const roll = () => { n = (n * 1103515245 + 12345) % 2147483648; return n / 2147483648; };
+  return { chance: (p) => roll() < p, int: (min, max) => min + Math.floor(roll() * (max - min + 1)), pick: (list) => list[Math.floor(roll() * list.length)] };
 }
 
-seed().catch(err => { console.error('Seed failed:', err); process.exit(1); });
+const PEOPLE = [
+  { ...DEMO[0], area: 'Head Office, Dehradun' },
+  { ...DEMO[1], area: 'Hope Town Chowk, Selaqui' },
+  { role: 'business', name: 'Parvati Thapliyal', name_hi: 'पार्वती थपलियाल', email: 'parvati@saheli.in', area: 'Main Rd, Hope Town' },
+  { ...DEMO[2], area: 'Selaqui Industrial Area', company: 'Flair Pens' },
+  { role: 'factory', name: 'Seema Gupta', name_hi: 'सीमा गुप्ता', email: 'bodycare@saheli.in', area: 'Selaqui Industrial Area', company: 'Bodycare International' },
+  { role: 'factory', name: 'Imran Khan', name_hi: 'इमरान खान', email: 'fabco@saheli.in', area: 'Selaqui Industrial Area', company: 'Fabco Bag' },
+  { ...DEMO[3], area: 'Block A, Hope Town', ref: 'sunita', at: [30.3165, 77.9] },
+  { role: 'saheli', name: 'Kavita Rawat', name_hi: 'कविता रावत', email: 'kavita@saheli.in', area: 'Near Gate 1, Selaqui', ref: 'kavita', at: [30.318, 77.902] },
+  { role: 'saheli', name: 'Meena Bisht', name_hi: 'मीना बिष्ट', email: 'meena@saheli.in', area: 'Sector 2, Hope Town', ref: 'meena', at: [30.315, 77.901] },
+  { role: 'saheli', name: 'Priya Sharma', name_hi: 'प्रिया शर्मा', email: 'priya@saheli.in', area: 'Lane 7, Hope Town', ref: 'priya', at: [30.317, 77.899] },
+  { role: 'saheli', name: 'Rekha Negi', name_hi: 'रेखा नेगी', email: 'rekha@saheli.in', area: 'Selaqui Chowk', ref: 'rekha', at: [30.3155, 77.9035] },
+  { role: 'saheli', name: 'Anita Joshi', name_hi: 'अनिता जोशी', email: 'anita@saheli.in', area: 'Block C, Hope Town', ref: 'anita', at: [30.319, 77.898] },
+  { ...DEMO[4], area: 'Sector 2, Hope Town' },
+  { role: 'user', name: 'Neha Singh', name_hi: 'नेहा सिंह', email: 'neha@saheli.in', area: 'Block B, Hope Town' },
+];
+
+const SHOPS = [
+  { owner: 'sharma@saheli.in', name: 'Sharma Ji Ki Bakery', name_hi: 'शर्मा जी की बेकरी', category: 'Bakery', address: 'Hope Town Chowk, Selaqui', at: [30.3172, 77.9005], months: 6 },
+  { owner: 'parvati@saheli.in', name: 'Parvati Organics', name_hi: 'पार्वती ऑर्गेनिक्स', category: 'Organic', address: 'Main Rd, Hope Town', at: [30.3158, 77.9025], months: 5 },
+  { owner: 'sharma@saheli.in', name: 'Ridhi Boutique', name_hi: 'रिधि बुटीक', category: 'Clothing', address: 'Near School, Hope Town', at: [30.318, 77.9018], months: 0 },
+  { owner: 'parvati@saheli.in', name: 'Himalayan Home Foods', name_hi: 'हिमालयन होम फूड्स', category: 'Home Kitchen', address: 'Block B, Hope Town', at: [30.3162, 77.8995], months: 3 },
+];
+
+const PRODUCTS = [
+  ['Sharma Ji Ki Bakery', 'Butter Croissant', 'बटर क्रोइसां', 120, '🥐', 'Fresh-baked every morning'],
+  ['Sharma Ji Ki Bakery', 'Whole Wheat Bread', 'गेहूं की ब्रेड', 180, '🍞', 'A full loaf of whole wheat bread'],
+  ['Sharma Ji Ki Bakery', 'Cake Slice', 'केक स्लाइस', 120, '🎂', 'Homemade cake by the slice'],
+  ['Parvati Organics', 'Mustard Honey Jar', 'सरसों का शहद', 280, '🍯', 'Local mountain honey'],
+  ['Parvati Organics', 'Turmeric 500g', 'हल्दी पाउडर 500 ग्राम', 160, '🌿', 'Pure Dehradun haldi'],
+  ['Parvati Organics', 'Rose Face Pack', 'गुलाब फेस पैक', 220, '🌹', 'Made with Himalayan rose'],
+  ['Ridhi Boutique', 'Cotton Kurti (L)', 'कॉटन कुर्ती (L)', 650, '👗', 'Hand-block printed cotton'],
+  ['Ridhi Boutique', 'Silk Dupatta', 'सिल्क दुपट्टा', 450, '🧣', 'Handloom silk'],
+  ['Himalayan Home Foods', 'Rajma Masala Pack', 'राजमा मसाला', 140, '🫘', 'Kumaoni rajma, ready to cook'],
+  ['Himalayan Home Foods', 'Pahadi Chips', 'पहाड़ी चिप्स', 80, '🥔', 'Made from pahadi potatoes'],
+];
+
+const WORK = [
+  ['flair@saheli.in', 'Pen cap assembly', 'पेन कैप असेंबली', 3.5, [150, 250]],
+  ['bodycare@saheli.in', 'Lotion labelling', 'लोशन पर लेबल लगाना', 4, [100, 200]],
+  ['fabco@saheli.in', 'Stitching check', 'सिलाई की जाँच', 6, [60, 120]],
+];
+// How often each Saheli gets picked, so their scores come out different.
+const SHARE = ['rekha', 'rekha', 'rekha', 'rekha', 'sunita', 'sunita', 'sunita', 'kavita', 'kavita', 'meena', 'meena', 'anita', 'priya'];
+
+function seed(db) {
+  const { chance, int, pick } = dice(2026);
+  const daysAgo = (days, hour = 10) => {
+    const d = new Date(Date.now() - days * 86400000);
+    d.setUTCHours(hour, int(0, 59), 0, 0);
+    if (d > new Date()) d.setTime(Date.now() - 3600000);
+    return d.toISOString().slice(0, 19).replace('T', ' ');
+  };
+
+  const userIds = {};
+  const sahelis = {};
+  for (const p of PEOPLE) {
+    // Only the five accounts on the login screen can be signed in to.
+    const password = p.password ? bcrypt.hashSync(p.password, 10) : 'no password, cannot sign in';
+    userIds[p.email] = db.prepare(`INSERT INTO users (name, name_hi, email, password, role, area, phone, company, created_at)
+      VALUES (@name, @name_hi, @email, @password, @role, @area, @phone, @company, @created_at)`).run({
+      company: '', ...pickKeys(p, ['name', 'name_hi', 'email', 'role', 'area', 'company']), password,
+      phone: `98765000${String(Object.keys(userIds).length + 1).padStart(2, '0')}`, created_at: daysAgo(185),
+    }).lastInsertRowid;
+    if (p.ref) {
+      sahelis[p.ref] = db.prepare('INSERT INTO sahelis (user_id, ref_code, lat, lng) VALUES (?, ?, ?, ?)').run(userIds[p.email], p.ref, ...p.at).lastInsertRowid;
+    }
+  }
+
+  const shopIds = {};
+  for (const s of SHOPS) {
+    const id = db.prepare('INSERT INTO businesses (user_id, name, name_hi, category, address, lat, lng) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(userIds[s.owner], s.name, s.name_hi, s.category, s.address, ...s.at).lastInsertRowid;
+    shopIds[s.name] = id;
+    for (let m = s.months - 1; m >= 0; m -= 1) {
+      db.prepare('INSERT INTO subscription_payments (business_id, amount, paid_at) VALUES (?, ?, ?)').run(id, RULES.SUBSCRIPTION, daysAgo(m * 30 + 3));
+    }
+    if (s.months) db.prepare("UPDATE businesses SET sub_expires = datetime('now', '+27 days') WHERE id = ?").run(id);
+  }
+  const products = PRODUCTS.map(([shop, name, name_hi, price, emoji, description]) => {
+    const p = { business_id: shopIds[shop], name, name_hi, price, emoji, description, category: SHOPS.find((s) => s.name === shop).category };
+    return { ...p, id: db.prepare(`INSERT INTO products (business_id, name, name_hi, price, emoji, description, category)
+      VALUES (@business_id, @name, @name_hi, @price, @emoji, @description, @category)`).run(p).lastInsertRowid };
+  });
+
+  const customers = ['amit@saheli.in', 'neha@saheli.in'];
+  const addOrder = (when, status, { customer = pick(customers), carrier = null } = {}) => {
+    const shop = pick(products).business_id;
+    const lines = products.filter((p) => p.business_id === shop && chance(0.6)).slice(0, 2);
+    if (!lines.length) lines.push(products.find((p) => p.business_id === shop));
+    const basket = lines.map((p) => ({ p, qty: int(1, 3) }));
+    const subtotal = basket.reduce((sum, { p, qty }) => sum + p.price * qty, 0);
+    const person = PEOPLE.find((x) => x.email === customer);
+    const id = db.prepare(`INSERT INTO orders (customer_id, business_id, referred_by, subtotal, delivery_fee, status, name, phone, block, landmark, pay_method, rating, placed_at, delivered_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, '9876500000', ?, 'Near Hanuman Mandir', ?, ?, ?, ?)`).run(
+      userIds[customer], shop, chance(0.7) ? sahelis[pick(SHARE)] : null, subtotal, RULES.DELIVERY_FEE, status, person.name,
+      person.area.split(',')[0], pick(['cash', 'upi']), status === 'delivered' && chance(0.6) ? int(3, 5) : null,
+      when, status === 'delivered' ? when : null).lastInsertRowid;
+    for (const { p, qty } of basket) {
+      db.prepare('INSERT INTO order_items (order_id, product_id, name, name_hi, qty, price) VALUES (?, ?, ?, ?, ?, ?)').run(id, p.id, p.name, p.name_hi, qty, p.price);
+    }
+    if (status === 'delivered') db.prepare("INSERT INTO deliveries (order_id, saheli_id, status, created_at) VALUES (?, ?, 'delivered', ?)").run(id, sahelis[pick(SHARE)], when);
+    if (status === 'delivering') db.prepare("INSERT INTO deliveries (order_id, saheli_id, status, created_at) VALUES (?, ?, 'accepted', ?)").run(id, sahelis[carrier], when);
+    if (status === 'confirmed') db.prepare('INSERT INTO deliveries (order_id, created_at) VALUES (?, ?)').run(id, when);
+    return id;
+  };
+  // Six months of finished orders, slowly growing, then a few that are still open today.
+  for (let month = 5; month >= 0; month -= 1) {
+    for (let i = 0; i < 6 + (5 - month) * 2; i += 1) addOrder(daysAgo(month * 30 + int(1, 28), int(4, 14)), 'delivered');
+  }
+  addOrder(daysAgo(0, 5), 'confirmed');
+  addOrder(daysAgo(0, 6), 'confirmed');
+  addOrder(daysAgo(0, 6), 'delivering', { customer: 'amit@saheli.in', carrier: 'kavita' });
+  addOrder(daysAgo(0, 7), 'placed', { customer: 'neha@saheli.in' });
+  addOrder(daysAgo(0, 7), 'placed', { customer: 'neha@saheli.in' });
+
+  const day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+  const addTask = (work, status, who, when, extra = {}) => {
+    const [email, name, nameHi, pay, [min, max]] = work;
+    db.prepare(`INSERT INTO tasks (factory_id, task_name, task_hi, quantity, pay_per_pc, deadline, saheli_id, status, posted_at, approved_at, sent_back)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(userIds[email], name, nameHi, int(min / 10, max / 10) * 10, pay,
+      extra.deadline ?? when.slice(0, 10), who ? sahelis[who] : null, status, when, status === 'approved' ? when : null, extra.sent_back ?? '');
+  };
+  for (let month = 5; month >= 0; month -= 1) {
+    for (let i = 0; i < 5 + Math.floor((5 - month) / 2); i += 1) addTask(pick(WORK), 'approved', pick(SHARE), daysAgo(month * 30 + int(1, 28)));
+  }
+  addTask(WORK[0], 'working', 'sunita', daysAgo(2), { deadline: day(5) });
+  addTask(WORK[1], 'working', 'rekha', daysAgo(1), { deadline: day(4) });
+  addTask(WORK[0], 'open', null, daysAgo(1), { deadline: day(8) });
+  addTask(WORK[2], 'open', null, daysAgo(0), { deadline: day(6) });
+
+  const recent = db.prepare(`SELECT o.id, o.delivered_at, u.name, u.name_hi FROM orders o JOIN deliveries d ON d.order_id = o.id
+    JOIN sahelis s ON s.id = d.saheli_id JOIN users u ON u.id = s.user_id WHERE o.status = 'delivered' ORDER BY o.delivered_at DESC LIMIT 6`).all();
+  for (const r of recent) {
+    db.prepare("INSERT INTO activity_log (type, message, message_hi, created_at) VALUES ('delivery', ?, ?, ?)")
+      .run(`${r.name} delivered order #${r.id}`, `${r.name_hi} ने ऑर्डर #${r.id} पहुँचाया`, r.delivered_at);
+  }
+
+  const workshops = ['Packaging Work', 'Stitching/Tailoring', 'Cooking/Tiffin', 'Digital Payments', 'WhatsApp Business'];
+  for (const block of ['Block A', 'Block B', 'Block C', 'Sector 1', 'Sector 2', 'Selaqui Chowk']) {
+    for (let i = 0; i < 20; i += 1) {
+      db.prepare(`INSERT INTO survey_responses (block, need_grocery, need_food, need_tailor, need_organic, monthly_spend, workshop)
+        VALUES (?, ?, ?, ?, ?, ?, ?)`).run(block, +chance(0.88), +chance(0.76), +chance(0.62), +chance(0.7), int(20, 70) * 100, pick(workshops));
+    }
+  }
+  setSetting(db, 'sample_data', new Date().toISOString());
+}
+
+const pickKeys = (from, keys) => Object.fromEntries(keys.filter((k) => k in from).map((k) => [k, from[k]]));
+
+if (require.main === module) {
+  const root = path.join(__dirname, '..', '..');
+  require('dotenv').config({ path: path.join(root, '.env'), quiet: true });
+  const file = path.resolve(root, process.env.DB_PATH || 'saheli.db');
+  if (fs.existsSync(file) && !process.argv.includes('--force')) {
+    let real = true;
+    try {
+      const db = openDb(file);
+      real = db.prepare('SELECT 1 FROM users').get() && !getSetting(db, 'sample_data');
+      db.close();
+    } catch { /* an older database, treat it as real */ }
+    if (real) {
+      console.error(`${file} already has data that did not come from this script, so nothing was changed.`);
+      console.error('To throw that data away and start the demo: npm run seed -- --force');
+      process.exit(1);
+    }
+  }
+  for (const end of ['', '-wal', '-shm']) fs.rmSync(file + end, { force: true });
+  const db = openDb(file);
+  db.transaction(() => seed(db))();
+  db.close();
+  console.log('The demo data is ready. Sign in with any of these:');
+  for (const a of DEMO) console.log(`  ${a.email.padEnd(18)} ${a.password.padEnd(11)} ${a.role}`);
+}
+
+module.exports = { seed };

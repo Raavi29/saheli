@@ -1,86 +1,32 @@
-// src/api.js — Axios client for Saheli backend
-import axios from 'axios';
+// Talks to the Saheli server. Every call either gives back data or throws an Error with a message for the person.
+const TOKEN = 'saheli_token';
+export const hasToken = () => Boolean(localStorage.getItem(TOKEN));
+export const setToken = (token) => (token ? localStorage.setItem(TOKEN, token) : localStorage.removeItem(TOKEN));
 
-const api = axios.create({
-  baseURL: '/api',
-  timeout: 10000,
-  headers: { 'Content-Type': 'application/json' },
-});
+let onSignedOut = () => {};
+export const whenSignedOut = (fn) => { onSignedOut = fn; };
 
-// Attach JWT token to every request
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('saheli_token');
-  if (token) config.headers.Authorization = `Bearer ${token}`;
-  return config;
-});
-
-// Auto-logout on 401
-api.interceptors.response.use(
-  (res) => res,
-  (err) => {
-    if (err.response?.status === 401) {
-      localStorage.removeItem('saheli_token');
-      localStorage.removeItem('saheli_user');
-      window.location.reload();
-    }
-    return Promise.reject(err);
+async function call(method, path, body) {
+  const headers = {};
+  if (hasToken()) headers.Authorization = `Bearer ${localStorage.getItem(TOKEN)}`;
+  if (body && !(body instanceof FormData)) headers['Content-Type'] = 'application/json';
+  let res;
+  try {
+    res = await fetch(`/api${path}`, { method, headers, body: body instanceof FormData ? body : body && JSON.stringify(body) });
+  } catch {
+    throw new Error('Cannot reach the Saheli server. Check that it is running.');
   }
-);
+  if (res.headers.get('content-type')?.startsWith('image/')) return res.blob();
+  const data = await res.json().catch(() => ({}));
+  if (res.ok) return data;
+  if (res.status === 401 && hasToken() && path !== '/auth/login') {
+    setToken(null);
+    onSignedOut();
+  }
+  throw new Error(data.error ?? `The server answered ${res.status}.`);
+}
 
-// ── Auth ─────────────────────────────────────────────────────
-export const authAPI = {
-  login:   (email, password) => api.post('/auth/login', { email, password }),
-  me:      ()                => api.get('/auth/me'),
-  users:   ()                => api.get('/auth/users'),
-};
-
-// ── Products ─────────────────────────────────────────────────
-export const productsAPI = {
-  list:   (category) => api.get('/products', { params: { category } }),
-  create: (data)     => api.post('/products', data),
-};
-
-// ── Orders ───────────────────────────────────────────────────
-export const ordersAPI = {
-  list:       ()         => api.get('/orders'),
-  place:      (data)     => api.post('/orders', data),
-  setStatus:  (id, status) => api.patch(`/orders/${id}/status`, { status }),
-};
-
-// ── Tasks ────────────────────────────────────────────────────
-export const tasksAPI = {
-  list:   ()     => api.get('/tasks'),
-  post:   (data) => api.post('/tasks', data),
-  update: (id, data) => api.patch(`/tasks/${id}`, data),
-};
-
-// ── Sahelis ──────────────────────────────────────────────────
-export const sahelisAPI = {
-  list: () => api.get('/sahelis'),
-  me:   () => api.get('/sahelis/me'),
-};
-
-// ── Businesses ───────────────────────────────────────────────
-export const businessesAPI = {
-  list: () => api.get('/businesses'),
-};
-
-// ── Deliveries ───────────────────────────────────────────────
-export const deliveriesAPI = {
-  list:   ()            => api.get('/deliveries'),
-  update: (id, status)  => api.patch(`/deliveries/${id}`, { status }),
-};
-
-// ── Admin ────────────────────────────────────────────────────
-export const adminAPI = {
-  stats:   () => api.get('/admin/stats'),
-  survey:  () => api.get('/admin/survey'),
-  revenue: () => api.get('/admin/revenue'),
-};
-
-// ── Activity ─────────────────────────────────────────────────
-export const activityAPI = {
-  feed: () => api.get('/activity'),
-};
-
-export default api;
+export const get = (path) => call('GET', path);
+export const post = (path, body) => call('POST', path, body);
+export const patch = (path, body) => call('PATCH', path, body);
+export const del = (path) => call('DELETE', path);

@@ -1,148 +1,97 @@
-// src/App.jsx
-import { useState } from 'react';
-import { Sparkles, Sun, Moon, Globe, LogOut, Bell, Shield, Store, Factory, Heart, ShoppingCart } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { LogOut, Moon, Sun } from 'lucide-react';
+import { AppProvider, useApp } from './context';
+import { get } from './api';
+import { ROLES } from './lists';
+import { understand } from './voice';
+import VoiceBar from './components/VoiceBar';
+import SignIn from './pages/SignIn';
+import Admin from './pages/Admin';
+import MyShops from './pages/MyShops';
+import Factory from './pages/Factory';
+import MyWork from './pages/MyWork';
+import Shop from './pages/Shop';
+import Orders from './pages/Orders';
 
-import { AuthProvider, LangProvider, ThemeProvider, useAuth, useLang, useTheme } from './context/index';
-import LoginScreen from './components/auth/LoginScreen';
-import VoiceBar from './components/ui/VoiceBar';
-import { AdminDash, BusinessDash, FactoryDash, SaheliDash, CustomerDash } from './components/dashboards/index';
-import { TC, NV, SG, AM, ROLES } from './data/constants';
-
-const ROLE_TABS = {
-  admin:    [{ id:'admin',    label:'Dashboard',   labelHi:'डैशबोर्ड',    icon:Shield }],
-  business: [{ id:'business', label:'My Business', labelHi:'मेरा व्यापार', icon:Store  }, { id:'shop', label:'Shop', labelHi:'खरीदें', icon:ShoppingCart }],
-  factory:  [{ id:'factory',  label:'Factory',     labelHi:'फैक्टरी',       icon:Factory }],
-  saheli:   [{ id:'saheli',   label:'My Work',     labelHi:'मेरा काम',      icon:Heart  }, { id:'shop', label:'Shop', labelHi:'खरीदें', icon:ShoppingCart }],
-  user:     [{ id:'shop',     label:'Shop',        labelHi:'खरीदें',        icon:ShoppingCart }],
+const TABS = {
+  admin: ['Dashboard', 'डैशबोर्ड'],
+  business: ['My shops', 'मेरी दुकानें'],
+  factory: ['Work orders', 'काम के ऑर्डर'],
+  saheli: ['My work', 'मेरा काम'],
+  shop: ['Shop', 'खरीदें'],
+  orders: ['My orders', 'मेरे ऑर्डर'],
+};
+const PAGES = {
+  admin: ['admin'], business: ['business', 'shop', 'orders'], factory: ['factory'], saheli: ['saheli', 'shop', 'orders'], user: ['shop', 'orders'],
 };
 
-function AppInner() {
-  const { user, logout }   = useAuth();
-  const { lang, setLang }  = useLang();
-  const { dark, toggle }   = useTheme();
-  const [activeTab,    setActiveTab]    = useState(null);
-  const [voiceFilter,  setVoiceFilter]  = useState(null);
-
-  // When user logs in, set default tab
-  const prevUser = useState(null);
-  if (user && !activeTab) {
-    const defaults = { admin:'admin', business:'business', factory:'factory', saheli:'saheli', user:'shop' };
-    setTimeout(() => setActiveTab(defaults[user.role]), 0);
-  }
-
-  const handleVoice = (cmd, val) => {
-    if (cmd === 'filter') { setVoiceFilter(val); setActiveTab('shop'); }
-    else if (cmd === 'cart')    setActiveTab('shop');
-    else if (cmd === 'shop')    setActiveTab('shop');
-    else if (cmd === 'admin')   setActiveTab('admin');
-    else if (cmd === 'factory') setActiveTab('factory');
-  };
-
-  if (!user) {
-    return <LoginScreen dark={dark} toggleDark={toggle} lang={lang} setLang={setLang} />;
-  }
-
-  const R    = ROLES[user.role] || ROLES.user;
-  const tabs = ROLE_TABS[user.role] || [];
-  const roleEmoji = { admin:'🛡️', business:'🏪', factory:'🏭', saheli:'👩', user:'🛒' }[user.role] || '👤';
-
+export function Controls() {
+  const { t, lang, toggleLang, dark, toggleDark } = useApp();
   return (
-    <div className="min-h-screen" style={{ background: dark ? '#0d1b2a' : '#F8F3EE', fontFamily:"'Palatino Linotype',Georgia,serif" }}>
-      {/* ── Header ─────────────────────────────────────────────── */}
-      <header style={{ background: dark ? '#0d1b2a' : NV, position:'sticky', top:0, zIndex:100, boxShadow:'0 2px 24px rgba(0,0,0,0.3)' }}>
-        <div className="max-w-5xl mx-auto px-4 pt-3 pb-1 flex items-center gap-3">
-          {/* Logo */}
-          <div className="flex items-center gap-2.5 shrink-0">
-            <div className="w-9 h-9 rounded-xl flex items-center justify-center" style={{ background: TC }}>
-              <Sparkles size={17} color="white" />
-            </div>
-            <div className="hidden sm:block">
-              <span className="text-white font-black text-lg leading-none">Saheli</span>
-              <div className="text-white/40 text-xs">Hope Town, Selaqui</div>
-            </div>
-          </div>
-
-          {/* Role pill — centre */}
-          <div className="flex-1 flex justify-center">
-            <span className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold truncate max-w-xs"
-              style={{ background: R.color + '30', color: R.color }}>
-              {roleEmoji} {lang === 'hi' ? (user.name_hi || user.name) : user.name}
-              <span className="opacity-60">·</span>
-              <span>{lang === 'hi' ? R.labelHi : R.label}</span>
-            </span>
-          </div>
-
-          {/* Controls */}
-          <div className="flex items-center gap-2 shrink-0">
-            <button onClick={() => setLang(l => l === 'en' ? 'hi' : 'en')}
-              className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-black"
-              style={{ background:'rgba(255,255,255,0.12)', color:'rgba(255,255,255,0.8)' }}>
-              <Globe size={11} /> {lang === 'hi' ? 'EN' : 'हिं'}
-            </button>
-            <button onClick={toggle}
-              className="w-8 h-8 rounded-lg flex items-center justify-center"
-              style={{ background:'rgba(255,255,255,0.12)' }}>
-              {dark ? <Sun size={14} color={AM} /> : <Moon size={14} color="rgba(255,255,255,0.8)" />}
-            </button>
-            <button onClick={() => { logout(); setActiveTab(null); }}
-              className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-black"
-              style={{ background: TC+'44', color:'rgba(255,255,255,0.9)' }}>
-              <LogOut size={11} /> {lang === 'hi' ? 'बाहर' : 'Exit'}
-            </button>
-          </div>
-        </div>
-
-        {/* Voice bar */}
-        <div className="max-w-5xl mx-auto px-4 py-2">
-          <VoiceBar lang={lang} dark={dark} onCmd={handleVoice} />
-        </div>
-
-        {/* Tab bar (only if >1 tab) */}
-        {tabs.length > 1 && (
-          <div className="max-w-5xl mx-auto px-2 flex gap-1 pb-2">
-            {tabs.map(tab => (
-              <button key={tab.id} onClick={() => setActiveTab(tab.id)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black whitespace-nowrap"
-                style={{
-                  background: activeTab === tab.id ? TC : 'rgba(255,255,255,0.1)',
-                  color:      activeTab === tab.id ? 'white' : 'rgba(255,255,255,0.55)',
-                }}>
-                <tab.icon size={12} /> {lang === 'hi' ? tab.labelHi : tab.label}
-              </button>
-            ))}
-          </div>
-        )}
-      </header>
-
-      {/* ── Main content ────────────────────────────────────────── */}
-      <main className="max-w-5xl mx-auto pb-12">
-        {activeTab === 'admin'    && <AdminDash    dark={dark} lang={lang} />}
-        {activeTab === 'business' && <BusinessDash dark={dark} lang={lang} />}
-        {activeTab === 'factory'  && <FactoryDash  dark={dark} lang={lang} />}
-        {activeTab === 'saheli'   && <SaheliDash   dark={dark} lang={lang} user={user} />}
-        {activeTab === 'shop'     && <CustomerDash dark={dark} lang={lang} user={user} voiceFilter={voiceFilter} onVoiceHandled={() => setVoiceFilter(null)} />}
-        {!activeTab               && (
-          <div className="flex items-center justify-center min-h-[60vh]">
-            <div style={{ width:32, height:32, border:`3px solid ${TC}33`, borderTopColor:TC, borderRadius:'50%', animation:'spin 0.7s linear infinite' }} />
-          </div>
-        )}
-      </main>
-
-      <footer className="text-center py-5 text-xs" style={{ color: dark ? '#334455' : '#CCC' }}>
-        Saheli Platform · Hope Town, Selaqui, Dehradun · Hackathon Prototype 2025
-      </footer>
-    </div>
+    <>
+      <button onClick={toggleLang} lang={lang === 'hi' ? 'en' : 'hi'}>{lang === 'hi' ? 'English' : 'हिंदी'}</button>
+      <button className="square" onClick={toggleDark} aria-label={dark ? t('Light colours', 'हल्के रंग') : t('Dark colours', 'गहरे रंग')}>
+        {dark ? <Sun size={18} aria-hidden /> : <Moon size={18} aria-hidden />}
+      </button>
+    </>
   );
 }
 
-export default function App() {
+function Home() {
+  const { user, t, name, signOut } = useApp();
+  const tabs = PAGES[user.role];
+  const [tab, setTab] = useState(tabs[0]);
+  const [cart, setCart] = useState([]);
+  const [asked, setAsked] = useState(null); // what the voice bar asked the shop to show
+  const [products, setProducts] = useState([]);
+  useEffect(() => { if (tabs.includes('shop')) get('/products').then((d) => setProducts(d.products)).catch(() => {}); }, [tabs]);
+
+  const heard = (said) => {
+    const wish = understand(said, tabs, products);
+    if (!wish) return false;
+    setTab(wish.go);
+    setAsked(wish);
+    return true;
+  };
+
   return (
-    <ThemeProvider>
-      <LangProvider>
-        <AuthProvider>
-          <AppInner />
-        </AuthProvider>
-      </LangProvider>
-    </ThemeProvider>
+    <>
+      <header className="top">
+        <div className="wide row">
+          <span className="logo">{t('Saheli', 'सहेली')}</span>
+          <span className="who">{ROLES[user.role].emoji} {name(user)}, {t(ROLES[user.role].label, ROLES[user.role].hi)}</span>
+          <Controls />
+          <button onClick={signOut}><LogOut size={16} aria-hidden /> {t('Sign out', 'बाहर')}</button>
+        </div>
+        {tabs.length > 1 && (
+          <div className="wide row">
+            <nav aria-label={t('Pages', 'पेज')}>
+              {tabs.map((id) => (
+                <button key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => { setTab(id); setAsked(null); }}>{t(...TABS[id])}</button>
+              ))}
+            </nav>
+            <VoiceBar onHeard={heard} />
+          </div>
+        )}
+      </header>
+      <main className="wide page">
+        {tab === 'admin' && <Admin />}
+        {tab === 'business' && <MyShops />}
+        {tab === 'factory' && <Factory />}
+        {tab === 'saheli' && <MyWork />}
+        {tab === 'shop' && <Shop cart={cart} setCart={setCart} asked={asked} onOrdered={() => setTab('orders')} />}
+        {tab === 'orders' && <Orders />}
+      </main>
+    </>
   );
+}
+
+function Pages() {
+  const { user, ready, t } = useApp();
+  if (!ready) return <main className="wide page"><p className="quiet">{t('Loading', 'लोड हो रहा है')}</p></main>;
+  return user ? <Home key={user.id} /> : <SignIn />;
+}
+
+export default function App() {
+  return <AppProvider><Pages /></AppProvider>;
 }
