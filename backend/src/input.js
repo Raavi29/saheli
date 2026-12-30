@@ -25,4 +25,7 @@ function oneOf(value, label, choices) {
   return value;
 }
 
-module.exports = { BadInput, text, number, oneOf };
+/** An id from the browser. Anything that cannot be one becomes null, which matches no row. */
+const idOf = (value) => (typeof value === 'number' || typeof value === 'string' ? value : null);
+
+module.exports = { BadInput, text, number, oneOf, idOf };
