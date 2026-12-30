@@ -1,6 +1,6 @@
 const express = require('express');
 const { RULES } = require('../rules');
-const { BadInput, text, number, oneOf } = require('../input');
+const { BadInput, text, number, oneOf, idOf } = require('../input');
 
 const CATEGORIES = ['Bakery', 'Organic', 'Clothing', 'Home Kitchen'];
 const BLOCKS = ['Block A', 'Block B', 'Block C', 'Sector 1', 'Sector 2', 'Selaqui Chowk', 'Near Gate 1', 'Near Gate 2'];
@@ -11,7 +11,7 @@ function shopRoutes(db, auth, log) {
   const { signedIn, only } = auth;
 
   const ownShop = (id, user) => {
-    const shop = db.prepare('SELECT * FROM businesses WHERE id = ? AND user_id = ?').get(id, user.id);
+    const shop = db.prepare('SELECT * FROM businesses WHERE id = ? AND user_id = ?').get(idOf(id), user.id);
     if (!shop) throw new BadInput('This is not one of your shops.', 404);
     return shop;
   };
@@ -113,17 +113,18 @@ function shopRoutes(db, auth, log) {
     const find = db.prepare('SELECT * FROM products WHERE id = ? AND in_stock = 1');
     const byShop = new Map();
     for (const item of b.items) {
-      const product = find.get(item?.id);
+      const product = find.get(idOf(item?.id));
       if (!product) throw new BadInput('Something in your cart is no longer for sale. Remove it and try again.', 409);
       const qty = number(item.qty, 'Quantity', { min: 1, max: 50, whole: true });
       byShop.set(product.business_id, [...(byShop.get(product.business_id) ?? []), { product, qty }]);
     }
-    const helper = b.ref ? db.prepare('SELECT id, user_id FROM sahelis WHERE ref_code = ?').get(String(b.ref)) : null;
+    const helper = typeof b.ref === 'string' ? db.prepare('SELECT id, user_id FROM sahelis WHERE ref_code = ?').get(b.ref) : null;
     const referredBy = helper && helper.user_id !== req.user.id ? helper.id : null;
 
     // Each shop packs its own goods, so a mixed cart becomes one order per shop.
     const ids = db.transaction(() => [...byShop].map(([shopId, lines]) => {
-      const subtotal = lines.reduce((sum, l) => sum + l.product.price * l.qty, 0);
+      // Rounded to the paisa, because 33.3 × 3 comes out as 99.89999999999999.
+      const subtotal = Math.round(lines.reduce((sum, l) => sum + l.product.price * l.qty, 0) * 100) / 100;
       const { lastInsertRowid: id } = db.prepare(`
         INSERT INTO orders (customer_id, business_id, referred_by, subtotal, delivery_fee, name, phone, block, landmark, pay_method)
         VALUES (@customer, @shop, @referredBy, @subtotal, @fee, @name, @phone, @block, @landmark, @pay_method)`)

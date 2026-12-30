@@ -66,11 +66,11 @@ An order moves through these steps: placed, confirmed by the shop, taken by a Sa
 
 ### Safety choices
 
-- Names and home locations of the Sahelis are shown to the administrator only.
+- The list of Sahelis and where they live is shown to the administrator only. A factory sees the name of the Saheli who took its work, and a customer sees who is bringing the order.
 - A customer's name and phone number are hidden from Sahelis until one of them accepts the delivery.
 - Prices come from the database. Whatever price a browser sends is ignored.
-- Photos are checked to be real images, and only the factory, the Saheli who sent them and the administrator can open them.
-- Passwords are stored as bcrypt hashes, and sign-in attempts are limited.
+- Photos are checked to be real images. The place, time and phone details that a phone hides inside a photo are removed before it is saved. Only the factory, the Saheli who sent the photo and the administrator can open it.
+- Passwords are stored as bcrypt hashes. One that is longer than bcrypt can read is refused. Sign-in attempts are limited.
 
 ### Settings
 

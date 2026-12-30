@@ -6,6 +6,7 @@ const path = require('node:path');
 const { openDb } = require('../src/db/schema');
 const { seed } = require('../src/db/seed');
 const { createApp } = require('../src/app');
+const { jpeg } = require('./helpers/pictures');
 
 const uploadDir = fs.mkdtempSync(path.join(os.tmpdir(), 'saheli-'));
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
@@ -191,4 +192,41 @@ test('the admin numbers are counted from the tables', async () => {
   await customer.post('/survey', answer);
   await customer.post('/survey', { ...answer, monthly_spend: 4000 });
   assert.equal((await admin.get('/admin/survey')).body.total, before + 1, 'one answer per person');
+});
+
+test('an id that is not a number or text is refused, not a server error', async () => {
+  const [customer, shop] = await Promise.all([roles.customer(), roles.shop()]);
+  for (const id of [{}, [1], true, null]) {
+    assert.equal((await customer.post('/orders', { ...address, items: [{ id, qty: 1 }] })).status, 409, `product ${JSON.stringify(id)}`);
+    assert.equal((await shop.post('/products', { business_id: id, name: 'X', price: 5, category: 'Bakery' })).status, 404, `shop ${JSON.stringify(id)}`);
+  }
+  const notText = { toString: 1 };
+  assert.equal((await as().post('/auth/login', { email: notText, password: notText })).status, 401);
+  const [{ id }] = (await as().get('/products')).body.products;
+  assert.equal((await customer.post('/orders', { ...address, items: [{ id, qty: 1 }], ref: notText })).status, 201);
+});
+
+test('a password longer than bcrypt can read is refused', async () => {
+  // bcrypt reads 72 bytes. A Hindi letter takes 3, so everything after the 24th would be ignored.
+  const person = { role: 'user', email: 'hindi@example.com', name: 'H', area: 'A' };
+  assert.equal((await as().post('/auth/register', { ...person, password: 'क'.repeat(25) })).status, 400);
+  assert.equal((await as().post('/auth/register', { ...person, password: 'क'.repeat(24) })).status, 201);
+  assert.equal((await as().post('/auth/login', { email: person.email, password: 'क'.repeat(23) + 'ख' })).status, 401);
+});
+
+test('an order total has no stray fractions of a paisa', async () => {
+  const [customer, shop] = await Promise.all([roles.customer(), roles.shop()]);
+  const { id } = (await as().get('/products')).body.products.find((p) => p.name === 'Cake Slice');
+  await shop.patch(`/products/${id}`, { price: 33.3 });
+  const { orders: [order] } = (await customer.post('/orders', { ...address, items: [{ id, qty: 3 }] })).body;
+  assert.equal((await customer.get('/orders')).body.orders.find((o) => o.id === order).subtotal, 99.9);
+});
+
+test('a work photo is stored without the place it was taken', async () => {
+  const [factory, saheli] = await Promise.all([roles.factory(), roles.saheli()]);
+  const { id } = db.prepare("SELECT t.id FROM tasks t JOIN users f ON f.id = t.factory_id WHERE t.status = 'working' AND f.email = 'flair@saheli.in'").get();
+  assert.equal((await saheli.post(`/tasks/${id}/proof`, photo(jpeg({ orientation: 6 })))).status, 200);
+  const { status, body } = await factory.get(`/tasks/${id}/proof`);
+  assert.equal(status, 200);
+  assert.equal(body.includes('GPS-SECRET'), false);
 });

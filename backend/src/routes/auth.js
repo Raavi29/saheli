@@ -19,9 +19,10 @@ module.exports = function authRoutes(db, auth) {
 
   router.post('/login', (req, res) => {
     const { email, password } = req.body ?? {};
-    const user = byEmail.get(String(email ?? '').trim());
+    const typed = typeof password === 'string' ? password : '';
+    const user = byEmail.get(typeof email === 'string' ? email.trim() : '');
     // Always check a hash, so the answer takes as long for an unknown email.
-    const ok = bcrypt.compareSync(String(password ?? ''), user?.password ?? decoy);
+    const ok = bcrypt.compareSync(typed, user?.password ?? decoy);
     if (!user || !ok) return res.status(401).json({ error: 'Wrong email or password.' });
     res.json(session(user.id));
   });
@@ -34,6 +35,8 @@ module.exports = function authRoutes(db, auth) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new BadInput('This does not look like an email address.');
     const password = typeof b.password === 'string' ? b.password : '';
     if (password.length < 8 || password.length > 72) throw new BadInput('Use a password with 8 to 72 characters.');
+    // bcrypt only reads the first 72 bytes, and a Hindi letter takes 3 of them.
+    if (Buffer.byteLength(password) > 72) throw new BadInput('This password is too long. In Hindi, use 24 letters at most.');
     const area = text(b.area, 'Area', { required: true });
     const phone = text(b.phone, 'Phone', { max: 20 });
     const company = role === 'factory' ? text(b.company, 'Company name', { required: true }) : '';

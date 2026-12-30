@@ -5,13 +5,7 @@ const express = require('express');
 const multer = require('multer');
 const { RULES, POINTS, scoreOf } = require('../rules');
 const { BadInput, text, number } = require('../input');
-
-// What the first bytes of each picture type look like. File names and browsers can lie about it.
-const PICTURES = [
-  { type: 'image/jpeg', ext: '.jpg', test: (b) => b.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff])) },
-  { type: 'image/png', ext: '.png', test: (b) => b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) },
-  { type: 'image/webp', ext: '.webp', test: (b) => b.subarray(0, 4).toString() === 'RIFF' && b.subarray(8, 12).toString() === 'WEBP' },
-];
+const { cleanPhoto, typeOf } = require('../photo');
 
 /** Factory work, photo proof and deliveries. */
 module.exports = function workRoutes(db, auth, log, uploadDir) {
@@ -73,10 +67,10 @@ module.exports = function workRoutes(db, auth, log, uploadDir) {
     const task = db.prepare(`${TASK} WHERE t.id = ? AND t.saheli_id = ?`).get(req.params.id, req.user.saheli_id);
     if (!task) throw new BadInput('This is not your work.', 404);
     if (task.status !== 'working') throw new BadInput('A photo has already been sent for this work.', 409);
-    const picture = req.file && PICTURES.find((p) => p.test(req.file.buffer));
+    const picture = req.file && cleanPhoto(req.file.buffer);
     if (!picture) throw new BadInput('Choose a photo (JPG, PNG or WebP).');
     const file = crypto.randomUUID() + picture.ext;
-    fs.writeFileSync(path.join(uploadDir, file), req.file.buffer);
+    fs.writeFileSync(path.join(uploadDir, file), picture.data);
     const old = db.prepare('SELECT proof_file FROM tasks WHERE id = ?').get(task.id).proof_file;
     db.prepare("UPDATE tasks SET status = 'submitted', proof_file = ?, sent_back = '' WHERE id = ?").run(file, task.id);
     if (old) fs.rmSync(path.join(uploadDir, old), { force: true });
@@ -88,7 +82,7 @@ module.exports = function workRoutes(db, auth, log, uploadDir) {
     const t = db.prepare('SELECT factory_id, saheli_id, proof_file FROM tasks WHERE id = ?').get(req.params.id);
     const allowed = t && (req.user.role === 'admin' || t.factory_id === req.user.id || (t.saheli_id && t.saheli_id === req.user.saheli_id));
     if (!allowed || !t.proof_file) throw new BadInput('There is no photo to show.', 404);
-    res.type(PICTURES.find((p) => t.proof_file.endsWith(p.ext)).type);
+    res.type(typeOf(t.proof_file));
     res.sendFile(t.proof_file, { root: uploadDir });
   });
 
